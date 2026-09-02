@@ -1,0 +1,44 @@
+name: AegisGate CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test-matrix:
+    name: Test on Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies & package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+          pip install httpx starlette uvicorn pydantic pyyaml pytest pytest-asyncio
+
+      - name: Run Pytest Suite
+        run: |
+          PYTHONPATH=. pytest tests/ -v
+
+      - name: CLI Smoke Check (AegisGate Scan & Heal)
+        run: |
+          aegisgate --help
+          aegisgate scan demo/sample_payload.py
+          aegisgate scan demo/sample_payload.py --format json
+          aegisgate heal demo/sample_payload.py --dry-run

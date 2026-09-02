@@ -1,0 +1,40 @@
+# AegisGate v0.1.0 Configuration File
+# Local-first zero-leak AST and Shannon entropy security proxy & Git firewall
+
+# Minimum Shannon entropy (bits per character) to flag candidate secrets
+entropy_threshold: 4.2
+
+# Minimum token length to trigger Shannon entropy scanning
+min_token_length: 16
+
+# Security action mode: 'mask' (deterministic redaction) or 'block' (reject request/commit)
+mode: "mask"
+
+# Invariant: Strictly verify structural integrity (JSON/Python AST) post-redaction
+enforce_integrity: true
+
+# Regex patterns that should never trigger alerts
+allowlist_patterns:
+  - "^AIzaSy_MOCK_.*$"
+  - "^sk-mock-.*$"
+  - "^placeholder.*$"
+  - "^example.*$"
+  - "^localhost.*$"
+  - "^0\\.0\\.0\\.0$"
+  - "^127\\.0\\.0\\.1$"
+  - "^\\[REDACTED_.*\\]$"
+  - "^MOCK_TEST_KEY.*$"
+  - "^FAKE_API_KEY.*$"
+
+# Path globs exempt from pre-commit blocking
+allowlist_paths:
+  - "tests/*"
+  - "test_*"
+  - "*.lock"
+  - "package-lock.json"
+  - "*.md"
+
+# OpenAI-compatible Proxy Server Configuration
+proxy_upstream_url: "https://api.openai.com"
+proxy_host: "127.0.0.1"
+proxy_port: 8080
