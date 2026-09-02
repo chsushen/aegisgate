@@ -64,6 +64,10 @@ aegisgate scan demo/sample_payload.py
 aegisgate heal demo/sample_payload.py --dry-run
 ```
 
+<p align="center">
+  <img src="assets/demo.gif" alt="AegisGate Autonomous Self-Healing Demo" width="850">
+</p>
+
 ---
 
 ## 💻 CLI Reference
