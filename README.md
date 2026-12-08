@@ -1,19 +1,19 @@
 # 🛡️ AegisGate
 
-[![CI Build](https://img.shields.io/badge/CI-Passing-10B981.svg?logo=githubactions)](.github/workflows/ci.yml)
+[![CI](https://github.com/chsushen/aegisgate/actions/workflows/ci.yml/badge.svg)](https://github.com/chsushen/aegisgate/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%20|%203.11%20|%203.12%20|%203.13-blue.svg?logo=python)](https://python.org)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Tests: 30/30 Green](https://img.shields.io/badge/Tests-30%2F30_Green-brightgreen.svg)](tests/)
-[![Anti-Corruption](https://img.shields.io/badge/Structural_Integrity-Guaranteed-brightgreen.svg)](aegisgate/policy/integrity.py)
 
-> **Local-first, zero-leak AST and Shannon entropy security proxy & Git pre-commit firewall.**  
+> **Local secret scanner, pre-commit hook and LLM-request proxy, using regex patterns, Python AST and Shannon entropy.**  
 > Intercepts source code, Git commits, and outgoing LLM completion payloads (`/v1/chat/completions`) to detect, mask, or block hardcoded API keys, bearer tokens, and credentials before they hit public model providers or remote Git repositories.
 
 ---
 
 ## ⚠️ The Problem
 
-Modern AI coding agents (such as Cursor, Claude Code, Copilot, and custom LangChain/LangGraph autonomous loops) routinely index your entire workspace, frequently serializing active `.env` files, database connection strings, and production API tokens directly into outbound LLM completion prompts. Once leaked into remote inference logs or training corpuses, credentials are permanently compromised, resulting in silent data exposure and catastrophic security breaches.
+AI coding tools and LLM scripts can end up sending code that contains hardcoded keys, tokens or connection strings to a remote model provider, and secrets also get committed to Git by accident. AegisGate tries to catch these locally before they leave your machine.
+
+> **Limitations.** Detection is pattern- and entropy-based, so it can miss secrets that match no pattern and can flag harmless random-looking strings. It is a safety net, not a guarantee. The proxy only covers OpenAI-compatible `/v1/chat/completions` requests.
 
 ---
 
@@ -36,8 +36,8 @@ Modern AI coding agents (such as Cursor, Claude Code, Copilot, and custom LangCh
 │     ├── Compiler-Level AST Scanner (Python assignments, dicts, kwargs)     │
 │     └── Shannon Entropy Windowing (H(X) >= 4.2 bits/char, sliding spans)    │
 │                                                                             │
-│  3. Autonomous Healing & Policy Engine                                      │
-│     ├── Self-Healing Agent: Extract to .env, update .gitignore, AST rewrite │
+│  3. Auto-fix & Policy Engine                                                │
+│     ├── Auto-fix: move secrets to .env, update .gitignore, rewrite code     │
 │     ├── Policy Verdict: [ MASK ] vs [ BLOCK ]                               │
 │     └── Structural Integrity Re-validation (JSON syntax & Python AST parse) │
 │         ├── If Syntax Corrupted  ──► HTTP 400 Hard Block (Zero Malformed)   │
@@ -60,12 +60,12 @@ pip install aegisgate
 # Run an instant credential audit on a file or directory
 aegisgate scan demo/sample_payload.py
 
-# Autonomously heal your code: extract credentials to .env and rewrite AST
+# Auto-fix: move hardcoded credentials to .env and rewrite the code to read them
 aegisgate heal demo/sample_payload.py --dry-run
 ```
 
 <p align="center">
-  <img src="assets/demo.gif" alt="AegisGate Autonomous Self-Healing Demo" width="850">
+  <img src="assets/demo.gif" alt="AegisGate auto-fix demo" width="850">
 </p>
 
 ---
@@ -88,7 +88,7 @@ aegisgate scan src/ --mode block
 cat .env | aegisgate scan -
 ```
 
-### 2. Autonomous Self-Healing Agent (`aegisgate heal`)
+### 2. Auto-fix (`aegisgate heal`)
 
 Automatically migrate hardcoded credentials out of your codebase into secure `.env` variables without breaking syntax:
 
@@ -103,14 +103,14 @@ aegisgate heal src/
 aegisgate heal src/ --env-file .env.local
 ```
 
-**What the Autonomous Healing Agent does:**
+**What `aegisgate heal` does (deterministic, no LLM):**
 1. **Extracts hardcoded credentials** into `.env` with canonical variable naming (e.g. `OPENAI_API_KEY="sk-..."`, `AWS_ACCESS_KEY_ID="AKIA..."`).
 2. **Updates `.gitignore`** to ensure `.env` files are never tracked or pushed to Git remotes.
 3. **Rewrites Python source code** using compiler-grade AST replacement, swapping literal strings with `os.getenv("VAR_NAME", "")`.
 4. **Ensures `import os`** is injected cleanly at the top of the file without disturbing module docstrings or shebangs.
 5. **Verifies syntax integrity** using `ast.parse` prior to writing changes to disk.
 
-### 3. Zero-Latency Local AI Security Proxy (`aegisgate serve`)
+### 3. Local LLM-request proxy (`aegisgate serve`)
 
 Launch the local reverse proxy to intercept and sanitize outgoing prompts in real time:
 
@@ -137,9 +137,9 @@ aegisgate check-diff
 
 ---
 
-## 🔌 Connecting to Cursor & Claude Code
+## 🔌 Connecting OpenAI-compatible clients
 
-Route your AI coding assistant through AegisGate to scrub credentials on the fly without changing your workflow:
+Any tool or script that lets you set an OpenAI-compatible base URL can be pointed at the local proxy. (Tools that use other APIs, such as Anthropic's, are not covered.)
 
 ### In Cursor / VSCode AI Settings:
 1. Open **Cursor Settings** -> **Models** -> **OpenAI API Key / Base URL**.
@@ -170,11 +170,11 @@ response = client.chat.completions.create(
 
 ---
 
-## 🛡️ Anti-Corruption Structural Integrity Guarantee
+## 🛡️ Structural integrity check
 
 A common flaw in naive regex scrubbing tools is that replacing text breaks string literals or creates malformed JSON, crashing downstream LLMs.
 
-**AegisGate enforces a strict Structural Integrity Invariant:**
+**After redacting, AegisGate re-checks the output:**
 - After redaction, JSON payloads are verified with `json.loads`, and Python code snippets are verified with `ast.parse`.
 - If a redaction operation would corrupt payload syntax or create invalid code, AegisGate triggers an `IntegrityCorruptionError` and returns a **hard BLOCK verdict** (HTTP 400 or Exit Code 1) rather than forwarding damaged data.
 
@@ -224,53 +224,14 @@ proxy_port: 8080
 
 ---
 
-## 🧪 Automated Test Suite (30 / 30 Passing)
+## 🧪 Tests
 
 ```bash
-PYTHONPATH=. pytest tests/ -v
+pip install -e . pytest
+pytest
 ```
 
-```text
-============================= test session starts ==============================
-platform darwin -- Python 3.13.13, pytest-9.1.1, pluggy-1.6.0
-rootdir: /Users/chundurisushen/.gemini/antigravity/scratch/aegisgate
-configfile: pyproject.toml
-plugins: asyncio-1.4.0, anyio-4.14.2
-collected 30 items
-
-tests/test_agent.py::test_plan_code_extracts_secrets_and_injects_import_os PASSED [  3%]
-tests/test_agent.py::test_ensure_import_os_preserves_module_docstring PASSED [  6%]
-tests/test_agent.py::test_planner_derives_unique_environment_names PASSED [ 10%]
-tests/test_agent.py::test_autonomous_remediation_e2e_on_disk PASSED      [ 13%]
-tests/test_agent.py::test_ensure_import_os_preserves_future_imports_order PASSED [ 16%]
-tests/test_ast.py::test_ast_scans_variable_assignments PASSED            [ 20%]
-tests/test_ast.py::test_ast_scans_dict_literals PASSED                   [ 23%]
-tests/test_ast.py::test_ast_scans_function_kwargs_and_env_defaults PASSED [ 26%]
-tests/test_ast.py::test_ast_scanner_gracefully_handles_invalid_python PASSED [ 30%]
-tests/test_classifier.py::test_classify_known_api_keys PASSED            [ 33%]
-tests/test_classifier.py::test_classify_jwt_and_bearer_auth PASSED       [ 36%]
-tests/test_classifier.py::test_classify_private_key PASSED               [ 40%]
-tests/test_classifier.py::test_allowlist_ignores_mock_and_uuid PASSED    [ 43%]
-tests/test_classifier.py::test_classify_high_entropy_standalone_token PASSED [ 46%]
-tests/test_entropy.py::test_shannon_entropy_mathematical_baselines PASSED [ 50%]
-tests/test_entropy.py::test_is_high_entropy_cryptographic_vs_natural PASSED [ 53%]
-tests/test_entropy.py::test_hex_hash_allowlist_heuristics PASSED         [ 56%]
-tests/test_entropy.py::test_sliding_window_detects_embedded_secret PASSED [ 60%]
-tests/test_precommit.py::test_inspect_clean_diff PASSED                  [ 63%]
-tests/test_precommit.py::test_inspect_diff_with_hardcoded_secrets PASSED [ 66%]
-tests/test_precommit.py::test_allowlist_path_exemption PASSED            [ 70%]
-tests/test_precommit.py::test_hook_installation_in_temp_repo PASSED      [ 73%]
-tests/test_proxy.py::test_proxy_health_endpoint PASSED                   [ 76%]
-tests/test_proxy.py::test_proxy_mask_mode_redacts_outgoing_payload PASSED [ 80%]
-tests/test_proxy.py::test_proxy_block_mode_rejects_leakage PASSED        [ 83%]
-tests/test_proxy.py::test_proxy_clean_payload_passes_unmodified PASSED   [ 86%]
-tests/test_redaction.py::test_deterministic_text_redaction PASSED        [ 90%]
-tests/test_redaction.py::test_json_payload_redaction_preserves_syntax PASSED [ 93%]
-tests/test_python_code_redaction_preserves_ast_integrity PASSED          [ 96%]
-tests/test_redaction.py::test_anti_corruption_invariant_raises_error_on_syntax_break PASSED [100%]
-
-============================== 30 passed in 0.10s ==============================
-```
+The tests cover pattern classification, entropy checks, AST scanning, redaction integrity, the pre-commit hook and the proxy.
 
 ---
 

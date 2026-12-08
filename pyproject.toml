@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aegisgate"
 version = "0.1.0"
-description = "Local-first, zero-leak AST and Shannon entropy security proxy & Git pre-commit firewall"
+description = "Local secret scanner, pre-commit hook and OpenAI-compatible proxy using regex, AST and Shannon entropy"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
